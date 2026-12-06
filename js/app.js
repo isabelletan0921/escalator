@@ -16,9 +16,10 @@
    * pi        index of the policy being analysed
    * orig/doc  that policy as read, and as rewritten so far
    * finds     open routes in doc; broken: routes closed by the rewrite
-   * hist      undo stack of { doc, notes, broken, sel }
+   * chosen    ids of the routes the user closed; doc is always fix(orig, chosen), so any of them can be reopened
+   * hist      undo stack of { chosen, sel }
    */
-  const S = { sample: 0, src: '', parsed: null, pi: 0, orig: null, doc: null, err: '', finds: [], broken: [], notes: [], hist: [], sel: null };
+  const S = { sample: 0, src: '', parsed: null, pi: 0, orig: null, doc: null, err: '', finds: [], broken: [], notes: [], chosen: [], hist: [], sel: null };
 
   const isPlainJson = () => S.parsed && S.parsed.format === 'json';
   const out = doc => I.render(S.parsed.format, doc);
@@ -36,7 +37,7 @@
     S.pi = i;
     S.orig = clone(S.parsed.policies[i].doc);
     S.doc = clone(S.orig);
-    S.notes = []; S.hist = []; S.broken = []; S.sel = null;
+    S.notes = []; S.hist = []; S.broken = []; S.chosen = []; S.sel = null;
     analyse();
   };
 
@@ -48,34 +49,54 @@
       choose(S.pi < S.parsed.policies.length ? S.pi : 0);
     } catch (e) {
       S.parsed = null; S.err = e.message; S.doc = null; S.orig = null;
-      S.notes = []; S.hist = []; S.broken = [];
+      S.notes = []; S.hist = []; S.broken = []; S.chosen = [];
       analyse();
     }
   };
 
   const load = i => { S.sample = i; S.pi = 0; ta.value = SAMPLES[i].source; read(ta.value); };
 
-  const close = list => {
-    if (!S.doc) return;
-    const targets = list.map(E.targetOf).filter(Boolean);
-    if (!targets.length) return;
-    S.hist.push({ doc: S.doc, notes: S.notes.slice(), broken: S.broken.slice(), sel: S.sel });
-    const before = S.finds;
-    const res = E.fix(S.doc, targets, S.src);
+  /* Rewrite the original policy for every chosen route, and list the routes that rewrite closes. */
+  const rule = id => E.RULES.find(r => r.id === id);
+  const rewrite = chosen => (chosen.length ? E.fix(S.orig, chosen.map(c => E.targetOf(rule(c))), S.src) : { doc: clone(S.orig), notes: [] });
+  const rebuild = () => {
+    const res = rewrite(S.chosen);
     S.doc = res.doc;
-    S.notes = S.notes.concat(res.notes);
+    S.notes = res.notes;
     const after = E.analyze(S.doc);
-    S.broken = S.broken.concat(before.filter(f => !after.some(g => g.id === f.id)));
+    S.broken = E.analyze(S.orig).filter(f => !after.some(g => g.id === f.id));
     if (isPlainJson()) ta.value = out(S.doc);
     analyse();
+  };
+  const remember = () => S.hist.push({ chosen: S.chosen.slice(), sel: S.sel });
+
+  const close = list => {
+    if (!S.doc) return;
+    const ids = list.filter(E.targetOf).map(f => f.id).filter(id => !S.chosen.includes(id));
+    if (!ids.length) return;
+    remember();
+    S.chosen = S.chosen.concat(ids);
+    rebuild();
+  };
+
+  /* Reopen a closed route. If another closed route's fix also closed it, that one has to reopen too. */
+  const reopen = id => {
+    const f = S.broken.find(g => g.id === id);
+    if (!f) return;
+    remember();
+    const needs = new Set(f.req.map(a => a.toLowerCase()));
+    S.chosen = S.chosen.filter(c => c !== id);
+    if (!E.analyze(rewrite(S.chosen).doc).some(g => g.id === id)) S.chosen = S.chosen.filter(c => !needs.has(E.targetOf(rule(c)).a.toLowerCase()));
+    S.sel = id;
+    rebuild();
   };
 
   const undo = () => {
     const h = S.hist.pop();
     if (!h) return;
-    Object.assign(S, { doc: h.doc, notes: h.notes, broken: h.broken, sel: h.sel });
-    if (isPlainJson()) ta.value = out(S.doc);
-    analyse();
+    S.chosen = h.chosen;
+    S.sel = h.sel;
+    rebuild();
   };
 
   /* ---------- text ---------- */
@@ -88,6 +109,11 @@
     if (n.kind === 'self') return `Limited ${a} to the caller’s own user, <code>\${aws:username}</code>.`;
     return `Limited ${a} to ${short}.`;
   };
+  /* One button per route: Close route while it is open, Open route once it is closed. */
+  const toggle = (f, isClosed) => (isClosed
+    ? `<button class="btn" type="button" data-open="${f.id}">Open route</button>`
+    : `<button class="btn" type="button" data-close="${f.id}">Close route</button>`);
+  const act = b => (b.dataset.open ? reopen(b.dataset.open) : close(S.finds.filter(f => f.id === b.dataset.close)));
   const status = (f, isClosed) => (isClosed ? 'Closed by the rewrite' : f.status === 'conf' ? 'Confirmed' : f.weak ? 'Depends on trust policies' : 'Depends on conditions');
   const chain = req => req.map(a => (a === '*:*' ? '*' : a)).join(' → ');
   const split = a => (a === '*:*' ? ['any service', 'Action *'] : a.split(':'));
@@ -167,9 +193,9 @@
     const open = S.finds.find(f => f.id === id), f = open || S.broken.find(g => g.id === id);
     if (!f) return false;
     const kind = E.kindOf(f);
-    const action = !open ? '' : kind === 'manual'
+    const action = !open ? toggle(f, true) : kind === 'manual'
       ? '<p class="tf">Needs a hand-written replacement.</p>'
-      : `<button class="btn" type="button" data-close="${f.id}">Close route</button>`;
+      : toggle(f, false);
     tip.innerHTML = `<h3>${esc(f.name)}</h3><p class="ts ${open ? f.status : ''}">${status(f, !open)}</p>` +
       `<ol>${f.steps.map(s => `<li>${esc(s)}.</li>`).join('')}</ol>` +
       (open && kind !== 'manual' ? `<p class="tf"><b>Fix:</b> ${esc(E.FIXTXT[kind])}</p>` : '') + action;
@@ -197,8 +223,8 @@
   tip.addEventListener('pointerenter', () => clearTimeout(tipTimer));
   tip.addEventListener('pointerleave', laterHideTip);
   tip.addEventListener('click', e => {
-    const c = e.target.closest('[data-close]');
-    if (c) close(S.finds.filter(f => f.id === c.dataset.close));
+    const c = e.target.closest('[data-close],[data-open]');
+    if (c) act(c);
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); });
 
@@ -261,9 +287,9 @@
     /* routes */
     const item = (f, isClosed) => {
       const on = f.id === S.sel, kind = E.kindOf(f), st = status(f, isClosed);
-      const action = isClosed ? '' : kind === 'manual'
+      const action = isClosed ? toggle(f, true) : kind === 'manual'
         ? '<button class="btn" type="button" disabled>Rewrite by hand</button>'
-        : `<button class="btn" type="button" data-close="${f.id}">Close route</button>`;
+        : toggle(f, false);
       return `<li class="${on ? 'on' : ''} ${isClosed ? 'closed' : ''}"><button class="pick" type="button" data-id="${f.id}" aria-pressed="${on}">` +
         `<span class="rn"><i aria-hidden="true"></i>${esc(f.name)}<span class="st ${isClosed ? '' : f.status}">${st}</span></span>` +
         `<code class="chain">${esc(chain(f.req))}</code><span class="steps">${esc(E.sentence(f.steps))}</span></button>${action}</li>`;
@@ -276,7 +302,7 @@
     $('#undo').disabled = $('#undo2').disabled = !S.hist.length;
 
     /* rewrite */
-    const changed = S.hist.length > 0;
+    const changed = S.chosen.length > 0;
     $('#rwlede').textContent = changed
       ? `${plural(S.notes.length, 'change')} to the original policy. Each one closes a route while keeping the permissions the identity needs for its normal work.`
       : 'Close a route above and the rewritten policy appears here line by line, ready to paste back into IAM or your Terraform.';
@@ -322,8 +348,8 @@
   $('#tabs').insertAdjacentHTML('beforeend', SAMPLES.map((s, i) => `<button class="tab" type="button" data-s="${i}" aria-pressed="false">${esc(s.name)}</button>`).join(''));
   $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) load(+b.dataset.s); });
   $('#routes').addEventListener('click', e => {
-    const c = e.target.closest('[data-close]');
-    if (c) return close(S.finds.filter(f => f.id === c.dataset.close));
+    const c = e.target.closest('[data-close],[data-open]');
+    if (c) return act(c);
     const p = e.target.closest('[data-id]');
     if (p) { S.sel = p.dataset.id; render(); }
   });
