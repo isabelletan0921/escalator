@@ -1,0 +1,7 @@
+.results{list-style:none;margin:24px 0 0;padding:0;border-top:1px solid var(--line)}
+.results li{padding:10px 0 10px 28px;border-bottom:1px solid var(--line);position:relative}
+.results li::before{position:absolute;left:0;font-weight:600}
+.results .pass::before{content:"✓";color:light-dark(#1d7a3e,#7fd39a)}
+.results .fail::before{content:"✗";color:var(--red)}
+.results code{display:block;margin-top:4px;font-size:14px;color:var(--red);overflow-wrap:anywhere}
+h1{font-size:clamp(28px,3vw,40px);margin-top:16px}
