@@ -7,7 +7,7 @@
   const clone = x => JSON.parse(JSON.stringify(x));
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-  const ta = $('#policy'), fig = $('#fig'), svg = $('#map'), caps = $('#caps'), pick = $('#pick');
+  const ta = $('#policy'), fig = $('#fig'), svg = $('#map'), caps = $('#caps'), pick = $('#pick'), tip = $('#tip');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /*
@@ -88,6 +88,7 @@
     if (n.kind === 'self') return `Limited ${a} to the caller’s own user, <code>\${aws:username}</code>.`;
     return `Limited ${a} to ${short}.`;
   };
+  const status = (f, isClosed) => (isClosed ? 'Closed by the rewrite' : f.status === 'conf' ? 'Confirmed' : f.weak ? 'Depends on trust policies' : 'Depends on conditions');
   const chain = req => req.map(a => (a === '*:*' ? '*' : a)).join(' → ');
   const split = a => (a === '*:*' ? ['any service', 'Action *'] : a.split(':'));
 
@@ -112,7 +113,7 @@
         const k = r.f.req.length, y0 = 24, on = r.brk < 0;
         H = 86 * (k + 1) + 48;
         const y1 = H - 24;
-        h = `<g class="rt ${on ? 'on' : 'closed'}"><path class="ln" ${on ? 'id="selp"' : ''} d="M${x} ${y0}L${x} ${y1}"/>`;
+        h = `<g class="rt ${on ? 'on' : 'closed'}" data-id="${r.f.id}"><path class="hit" d="M${x} ${y0}L${x} ${y1}"/><path class="ln" ${on ? 'id="selp"' : ''} d="M${x} ${y0}L${x} ${y1}"/>`;
         r.f.req.forEach((a, j) => {
           const y = y0 + (j + 1) * (y1 - y0) / (k + 1), [sv, ac] = split(a);
           h += r.brk === j ? `<line class="stop" x1="${x - 11}" y1="${y}" x2="${x + 11}" y2="${y}"/>` : `<circle class="stn" cx="${x}" cy="${y}" r="7"/>`;
@@ -158,6 +159,49 @@
   const resizeWatch = new ResizeObserver(draw);
   resizeWatch.observe(fig);
 
+  /* ---------- route card: shown over the map while the pointer is on a route ---------- */
+  let tipId = null, tipTimer = 0;
+  const hideTip = () => { clearTimeout(tipTimer); tip.hidden = true; tipId = null; };
+  const laterHideTip = () => { clearTimeout(tipTimer); tipTimer = setTimeout(hideTip, 220); };
+  const fillTip = id => {
+    const open = S.finds.find(f => f.id === id), f = open || S.broken.find(g => g.id === id);
+    if (!f) return false;
+    const kind = E.kindOf(f);
+    const action = !open ? '' : kind === 'manual'
+      ? '<p class="tf">Needs a hand-written replacement.</p>'
+      : `<button class="btn" type="button" data-close="${f.id}">Close route</button>`;
+    tip.innerHTML = `<h3>${esc(f.name)}</h3><p class="ts ${open ? f.status : ''}">${status(f, !open)}</p>` +
+      `<ol>${f.steps.map(s => `<li>${esc(s)}.</li>`).join('')}</ol>` +
+      (open && kind !== 'manual' ? `<p class="tf"><b>Fix:</b> ${esc(E.FIXTXT[kind])}</p>` : '') + action;
+    tipId = id;
+    return true;
+  };
+  const placeTip = (cx, cy) => {
+    const r = fig.getBoundingClientRect(), x = cx - r.left, y = cy - r.top;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    const left = Math.max(0, Math.min(x - w / 2, fig.clientWidth - w));
+    const top = cy - h - 14 > 8 ? y - h - 14 : y + 22;
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  };
+  svg.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    const g = e.target.closest('.rt[data-id]');
+    if (!g) return laterHideTip();
+    clearTimeout(tipTimer);
+    if (g.dataset.id !== tipId && !fillTip(g.dataset.id)) return;
+    tip.hidden = false;
+    placeTip(e.clientX, e.clientY);
+  });
+  svg.addEventListener('pointerleave', laterHideTip);
+  tip.addEventListener('pointerenter', () => clearTimeout(tipTimer));
+  tip.addEventListener('pointerleave', laterHideTip);
+  tip.addEventListener('click', e => {
+    const c = e.target.closest('[data-close]');
+    if (c) close(S.finds.filter(f => f.id === c.dataset.close));
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); });
+
   /* ---------- page ---------- */
   const render = () => {
     const n = S.finds.length, admin = n && S.finds[0].id === 'admin';
@@ -172,7 +216,7 @@
       : 'No route to administrator access found.';
     $('#sub').textContent = S.err ? 'Fix the input below and the map will redraw.'
       : admin ? 'Action * on Resource * needs a hand-written replacement listing the services this identity really uses.'
-      : n ? `${conf} confirmed${cond ? `, ${cond} depending on conditions or trust policies` : ''}${which}. Select a route to trace it on the map, then close it.`
+      : n ? `${conf} confirmed${cond ? `, ${cond} depending on conditions or trust policies` : ''}${which}. Point at a route on the map to see how an attacker would use it, then close it.`
       : closed ? `${plural(closed, 'route')} closed by the rewrite${which}. Copy the rewritten policy below and apply it.`
       : `None of the known escalation routes are open on broad resources${which}. Check the scoped permissions by hand.`;
 
@@ -192,8 +236,7 @@
 
     /* routes */
     const item = (f, isClosed) => {
-      const on = f.id === S.sel, kind = E.kindOf(f);
-      const st = isClosed ? 'Closed by the rewrite' : f.status === 'conf' ? 'Confirmed' : f.weak ? 'Depends on trust policies' : 'Depends on conditions';
+      const on = f.id === S.sel, kind = E.kindOf(f), st = status(f, isClosed);
       const action = isClosed ? '' : kind === 'manual'
         ? '<button class="btn" type="button" disabled>Rewrite by hand</button>'
         : `<button class="btn" type="button" data-close="${f.id}">Close route</button>`;
@@ -222,6 +265,7 @@
     $('#dcount').textContent = changed ? `+${add} −${del} lines` : '';
     $('#diff').innerHTML = lines.map(([m, l]) => `<span class="${m === '+' ? 'a' : m === '-' ? 'd' : ''}">${esc(l) || ' '}</span>`).join('');
     $('#copy').disabled = !S.doc;
+    hideTip();
     draw();
   };
 
