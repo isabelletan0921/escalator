@@ -321,6 +321,13 @@
     setTimeout(() => { b.textContent = 'Copy policy'; }, 1800);
   });
   $('#q').addEventListener('input', renderRules);
+  $('#intoggle').addEventListener('click', e => {
+    const b = e.currentTarget, show = b.getAttribute('aria-expanded') !== 'true';
+    $('#inbody').hidden = !show;
+    b.setAttribute('aria-expanded', String(show));
+    b.textContent = show ? 'Hide input' : 'Show input';
+    if (show) ta.focus();
+  });
 
   renderRules();
   load(0);
