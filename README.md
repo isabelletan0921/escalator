@@ -2,7 +2,7 @@
 
 Escalator reads an AWS IAM policy, or the Terraform or CloudFormation that defines it, and draws every route from the policy's holder to administrator access, like lines on a transit map. One click closes a route and writes a least-privilege version of the policy, shown line by line, in the same format you pasted.
 
-**Live demo:** _add your Vercel URL here_ · **Tests:** `/test/` on the same site
+**Live demo:** https://escalator-bice.vercel.app · **Tests:** https://escalator-bice.vercel.app/test/
 
 ## The problem
 
