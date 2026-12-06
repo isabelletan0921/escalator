@@ -202,6 +202,24 @@
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); });
 
+  /* ---------- risk donut: share of routes by status, overall level in the middle ---------- */
+  const donut = (risk, parts) => {
+    const R0 = 40, C = 2 * Math.PI * R0, total = parts.reduce((s, p) => s + p.n, 0);
+    const gap = parts.filter(p => p.n).length > 1 ? 3 : 0;
+    let off = 0, arcs = '';
+    for (const p of parts) {
+      if (!p.n) continue;
+      const len = C * p.n / total;
+      arcs += `<circle class="seg ${p.k}" cx="50" cy="50" r="${R0}" stroke-dasharray="${(len - gap).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"><title>${p.label}: ${plural(p.n, 'route')}</title></circle>`;
+      off += len;
+    }
+    const said = parts.map(p => `${p.n} ${p.label.toLowerCase()}`).join(', ');
+    return `<div class="risk"><svg viewBox="0 0 100 100" role="img" aria-label="${risk} risk. Routes: ${said}.">` +
+      (total ? '' : `<circle class="track" cx="50" cy="50" r="${R0}"/>`) + `<g transform="rotate(-90 50 50)">${arcs}</g>` +
+      `<text class="lv" x="50" y="51" text-anchor="middle">${risk}</text><text class="lvs" x="50" y="66" text-anchor="middle">risk</text></svg>` +
+      `<ul class="key" aria-hidden="true">${parts.map(p => `<li><i class="${p.k}"></i>${p.label}<em>${p.n}</em></li>`).join('')}</ul></div>`;
+  };
+
   /* ---------- page ---------- */
   const render = () => {
     const n = S.finds.length, admin = n && S.finds[0].id === 'admin';
@@ -221,7 +239,12 @@
       : `None of the known escalation routes are open on broad resources${which}. Check the scoped permissions by hand.`;
 
     const perms = new Set(S.finds.flatMap(f => f.req));
-    $('#figs').innerHTML = `<div><b class="${n ? 'hot' : ''}">${n}</b><span>open route${n === 1 ? '' : 's'}</span></div><div><b>${perms.size}</b><span>permissions on a route</span></div><div><b>${E.RULES.length}</b><span>routes checked</span></div>`;
+    const risk = S.err ? 'Unknown' : admin ? 'Critical' : conf ? 'High' : cond ? 'Medium' : 'Low';
+    $('#figs').innerHTML = donut(risk, [
+      { k: 'conf', label: 'Confirmed', n: conf },
+      { k: 'cond', label: 'Depends', n: cond },
+      { k: 'closed', label: 'Closed', n: closed },
+    ]) + `<div><b class="${n ? 'hot' : ''}">${n}</b><span>open route${n === 1 ? '' : 's'}</span></div><div><b>${perms.size}</b><span>permissions on a route</span></div><div><b>${E.RULES.length}</b><span>routes checked</span></div>`;
     document.querySelectorAll('.tab').forEach((b, i) => b.setAttribute('aria-pressed', String(i === S.sample)));
 
     /* input source */
