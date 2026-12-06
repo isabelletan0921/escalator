@@ -240,11 +240,12 @@
 
     const perms = new Set(S.finds.flatMap(f => f.req));
     const risk = S.err ? 'Unknown' : admin ? 'Critical' : conf ? 'High' : cond ? 'Medium' : 'Low';
-    $('#figs').innerHTML = donut(risk, [
-      { k: 'conf', label: 'Confirmed', n: conf },
-      { k: 'cond', label: 'Depends', n: cond },
-      { k: 'closed', label: 'Closed', n: closed },
-    ]) + `<div><b class="${n ? 'hot' : ''}">${n}</b><span>open route${n === 1 ? '' : 's'}</span></div><div><b>${perms.size}</b><span>permissions on a route</span></div><div><b>${E.RULES.length}</b><span>routes checked</span></div>`;
+    $('#figs').innerHTML = `<div><b class="${n ? 'hot' : ''}">${n}</b><span>open route${n === 1 ? '' : 's'}</span></div><div><b>${perms.size}</b><span>permissions on a route</span></div><div><b>${E.RULES.length}</b><span>routes checked</span></div>` +
+      donut(risk, [
+        { k: 'conf', label: 'Confirmed', n: conf },
+        { k: 'cond', label: 'Depends', n: cond },
+        { k: 'closed', label: 'Closed', n: closed },
+      ]);
     document.querySelectorAll('.tab').forEach((b, i) => b.setAttribute('aria-pressed', String(i === S.sample)));
 
     /* input source */
