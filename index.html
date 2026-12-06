@@ -50,6 +50,8 @@
         <div class="bar"><h2><label for="policy">Input</label></h2>
           <div class="btns"><button class="btn" id="undo" type="button">Undo</button><button class="btn" id="reset" type="button">Reset</button></div>
         </div>
+        <button class="btn toggle" id="intoggle" type="button" aria-expanded="false" aria-controls="inbody">Show input</button>
+        <div id="inbody" hidden>
         <div class="src"><span id="fmt">IAM policy JSON</span>
           <label class="sr" for="pick">Policy in this file</label><select id="pick" hidden></select>
         </div>
@@ -57,6 +59,7 @@
         <p class="err" id="err" role="alert"></p>
         <ul class="skipped" id="skipped" hidden></ul>
         <p class="help" id="help">Paste a policy document, a Terraform file, a CloudFormation template (JSON), <code>terraform show -json</code> output or <code>aws iam get-policy-version</code> output. It's analysed as you type and never leaves this page.</p>
+        </div>
       </div>
     </div>
   </div>
