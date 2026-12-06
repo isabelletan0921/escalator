@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escalator</title>
+<meta name="description" content="Escalator reads an AWS IAM policy or Terraform and maps every route from its holder to administrator access, then writes the least-privilege fix.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2300463c'/%3E%3Cpath d='M7 21h6l6-10h6' fill='none' stroke='%23ff6f59' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='7' cy='21' r='3' fill='%23e6f5c8'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="g band hdr">
+  <div class="wrap top">
+    <a class="mark" href="#analyzer" aria-label="Escalator, back to analyzer">
+      <svg width="30" height="16" viewBox="0 0 30 16" aria-hidden="true"><path d="M5 12 L12 12 L18 4 L25 4" fill="none" stroke="#ff6f59" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5" cy="12" r="3.5" fill="#e6f5c8"/><rect x="22" y="1" width="7" height="7" rx="1.5" fill="#ff6f59"/></svg>
+      Escalator
+    </a>
+    <nav aria-label="Sections"><a href="#analyzer">Analyzer</a><a href="#rewrite">Rewrite</a><a href="#rules">Routes checked</a><a href="#method">Method</a></nav>
+  </div>
+</header>
+
+<main>
+<section class="g band first" id="analyzer">
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <h1 id="title" aria-live="polite">Escalator needs JavaScript to read a policy.</h1>
+        <p id="sub">Escalator maps every way an AWS identity could climb from the permissions it has to full administrator access.</p>
+      </div>
+      <div class="figs" id="figs"></div>
+    </div>
+
+    <div class="tabs" id="tabs" role="group" aria-label="Sample inputs"><span>Try a sample</span></div>
+
+    <div class="board">
+      <div class="caps" id="caps"><span>Holder of this policy</span><span>Administrator access</span></div>
+      <div class="fig" id="fig"><svg id="map" role="img" aria-label="Route map from the policy holder to administrator access"></svg></div>
+    </div>
+    <p class="note">Every sample is fictional. 111122223333 is the placeholder account ID from AWS's own documentation.</p>
+
+    <div class="work">
+      <div>
+        <div class="bar"><h2>Routes</h2><button class="btn p" id="fixall" type="button">Close every route</button></div>
+        <ul class="routes" id="routes"></ul>
+      </div>
+      <div>
+        <div class="bar"><h2><label for="policy">Input</label></h2>
+          <div class="btns"><button class="btn" id="undo" type="button">Undo</button><button class="btn" id="reset" type="button">Reset</button></div>
+        </div>
+        <div class="src"><span id="fmt">IAM policy JSON</span>
+          <label class="sr" for="pick">Policy in this file</label><select id="pick" hidden></select>
+        </div>
+        <textarea id="policy" spellcheck="false" autocomplete="off" aria-describedby="err help"></textarea>
+        <p class="err" id="err" role="alert"></p>
+        <ul class="skipped" id="skipped" hidden></ul>
+        <p class="help" id="help">Paste a policy document, a Terraform file, a CloudFormation template (JSON), <code>terraform show -json</code> output or <code>aws iam get-policy-version</code> output. It's analysed as you type and never leaves this page.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band w w0" id="rewrite">
+  <div class="wrap split">
+    <div>
+      <h2>Least-privilege rewrite</h2>
+      <p class="lede" id="rwlede"></p>
+      <ol class="changes" id="changes"></ol>
+      <p class="small" id="rwnote" hidden>Role and function names such as <code>orders-api-execution</code> are placeholders. Replace them with the resources this identity actually needs.</p>
+      <div class="btns"><button class="btn p" id="copy" type="button">Copy policy</button><button class="btn" id="undo2" type="button">Undo last change</button></div>
+    </div>
+    <div class="diff"><header><span id="dhead">Current policy</span><span id="dcount"></span></header><pre id="diff" tabindex="0" aria-label="Policy changes"></pre></div>
+  </div>
+</section>
+
+<section class="band w" id="rules">
+  <div class="wrap">
+    <div class="rulehead">
+      <div><h2 id="rcount">Routes Escalator checks</h2><p class="lede">Each route is a set of permissions that, held together on broad resources, lets an identity grant itself administrator access or act as someone who has it.</p></div>
+      <label class="search" for="q">Filter routes<input id="q" type="search" placeholder="e.g. PassRole, lambda" autocomplete="off"></label>
+    </div>
+    <div class="scroll"><table class="tbl stack" id="rtable"><thead><tr><th>Route</th><th>Permissions needed</th><th>What an attacker does</th><th>Fix</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<section class="band w" id="method">
+  <div class="wrap">
+    <h2>How it decides</h2>
+    <div class="cols">
+      <div><h3>What it reads</h3><p>IAM policies as JSON, Terraform (<code>jsonencode</code>, heredocs and <code>aws_iam_policy_document</code> data sources), CloudFormation templates and Terraform plan JSON. A permission counts toward a route when it's allowed on a broad resource (<code>*</code> or a wildcard of the right type) and not explicitly denied. Action, NotAction, wildcards and conditions are all taken into account.</p></div>
+      <div><h3>What it can't see</h3><p>It never connects to AWS. Trust policies, permission boundaries, SCPs, resource policies and other policies on the same identity are out of view, so a route marked "depends" needs a human check, and a clean result is a strong hint rather than a guarantee.</p></div>
+      <div><h3>Where the routes come from</h3><p>The catalogue follows <a href="https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/">Rhino Security Labs' published research on AWS privilege escalation</a> and the AWS IAM documentation, plus Lambda, SSM and role-assumption paths seen in real incidents. The engine's test suite runs at <a href="test/">test/</a>.</p></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="g band foot">
+  <div class="wrap"><span>Escalator · hackathon prototype</span><span>Analysis runs entirely in your browser. No policy is uploaded or stored.</span></div>
+</footer>
+
+<script src="js/engine.js"></script>
+<script src="js/iac.js"></script>
+<script src="js/samples.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

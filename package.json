@@ -1,0 +1,13 @@
+{
+  "name": "escalator",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Maps every privilege-escalation route in an AWS IAM policy or Terraform file and writes the least-privilege fix. Runs entirely in the browser.",
+  "scripts": {
+    "test": "node test/node.js",
+    "start": "npx --yes serve@14 ."
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
